@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Friend Location Tracker</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyAWMxSjDddfDyzR6igKRf5E7EAD4o4zPPI"></script>
+    <style>
+        * { box-sizing: border-box; }
+        body { 
+            font-family: Arial, sans-serif; 
+            margin: 0; 
+            padding: 10px; 
+            background: #f5f5f5;
+        }
+        h1 { 
+            text-align: center; 
+            margin: 10px 0; 
+            font-size: 1.5em;
+        }
+        #map { 
+            height: 50vh; 
+            width: 100%; 
+            margin: 15px 0; 
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .controls { 
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin: 15px 0;
+        }
+        input, button { 
+            padding: 15px; 
+            font-size: 16px;
+            border: none;
+            border-radius: 8px;
+            width: 100%;
+        }
+        input {
+            background: white;
+            border: 2px solid #ddd;
+        }
+        button {
+            background: #007bff;
+            color: white;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        button:active {
+            background: #0056b3;
+            transform: scale(0.98);
+        }
+        .friend-list { 
+            margin: 15px 0;
+            background: white;
+            border-radius: 8px;
+            padding: 15px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .friend-list h3 {
+            margin: 0 0 10px 0;
+            color: #333;
+        }
+        .friend-item { 
+            padding: 12px; 
+            background: #f8f9fa;
+            border-radius: 6px;
+            margin: 8px 0;
+            font-weight: 500;
+        }
+        @media (min-width: 768px) {
+            body { padding: 20px; max-width: 800px; margin: 0 auto; }
+            .controls { flex-direction: row; }
+            input { flex: 2; }
+            button { flex: 1; margin-left: 10px; }
+            #map { height: 400px; }
+        }
+    </style>
+</head>
+<body>
+    <h1>Friend Location Tracker</h1>
+    
+    <div class="controls">
+        <input type="text" id="nameInput" placeholder="Enter your name" />
+        <button onclick="shareLocation()">Share My Location</button>
+        <button onclick="loadFriends()">Refresh Friends</button>
+    </div>
+    
+    <div id="map"></div>
+    
+    <div class="friend-list">
+        <h3>Friends Online:</h3>
+        <div id="friendsList"></div>
+    </div>
+
+    <script>
+        let map;
+        let markers = {};
+        
+        function initMap() {
+            map = new google.maps.Map(document.getElementById('map'), {
+                zoom: 13,
+                center: {lat: 0, lng: 0},
+                gestureHandling: 'greedy',
+                zoomControl: true,
+                mapTypeControl: false,
+                streetViewControl: false,
+                fullscreenControl: false
+            });
+            
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(function(position) {
+                    const pos = {
+                        lat: position.coords.latitude,
+                        lng: position.coords.longitude
+                    };
+                    map.setCenter(pos);
+                });
+            }
+        }
+        
+        function shareLocation() {
+            const name = document.getElementById('nameInput').value;
+            if (!name) {
+                alert('Please enter your name');
+                return;
+            }
+            
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(function(position) {
+                    const data = {
+                        name: name,
+                        latitude: position.coords.latitude,
+                        longitude: position.coords.longitude
+                    };
+                    
+                    fetch('/update_location', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify(data)
+                    })
+                    .then(response => response.json())
+                    .then(data => {
+                        alert('Location shared!');
+                        loadFriends();
+                    });
+                }, function(error) {
+                    alert('Location access denied. Please enable location services.');
+                }, {
+                    enableHighAccuracy: true,
+                    timeout: 10000,
+                    maximumAge: 60000
+                });
+            } else {
+                alert('Geolocation is not supported by this browser.');
+            }
+        }
+        
+        function loadFriends() {
+            fetch('/get_locations')
+            .then(response => response.json())
+            .then(locations => {
+                // Clear existing markers
+                Object.values(markers).forEach(marker => marker.setMap(null));
+                markers = {};
+                
+                // Add new markers
+                locations.forEach(location => {
+                    const marker = new google.maps.Marker({
+                        position: {lat: location.lat, lng: location.lng},
+                        map: map,
+                        title: location.name
+                    });
+                    
+                    const infoWindow = new google.maps.InfoWindow({
+                        content: `<h4>${location.name}</h4>`
+                    });
+                    
+                    marker.addListener('click', () => {
+                        infoWindow.open(map, marker);
+                    });
+                    
+                    markers[location.name] = marker;
+                });
+                
+                // Update friends list
+                const friendsList = document.getElementById('friendsList');
+                friendsList.innerHTML = locations.map(loc => 
+                    `<div class="friend-item">${loc.name}</div>`
+                ).join('');
+            });
+        }
+        
+        // Initialize map when page loads
+        window.onload = function() {
+            initMap();
+            loadFriends();
+            setInterval(loadFriends, 30000); // Refresh every 30 seconds
+        };
+    </script>
+</body>
+</html>
