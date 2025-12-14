@@ -69,6 +69,21 @@
             border-radius: 6px;
             margin: 8px 0;
             font-weight: 500;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .delete-btn {
+            background: #dc3545;
+            color: white;
+            border: none;
+            padding: 5px 10px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+        }
+        .auto-update-active {
+            background: #28a745 !important;
         }
         @media (min-width: 768px) {
             body { padding: 20px; max-width: 800px; margin: 0 auto; }
@@ -85,6 +100,7 @@
     <div class="controls">
         <input type="text" id="nameInput" placeholder="Enter your name" />
         <button onclick="shareLocation()">Share My Location</button>
+        <button id="autoUpdateBtn" onclick="toggleAutoUpdate()">Start Auto Update</button>
         <button onclick="loadFriends()">Refresh Friends</button>
     </div>
     
@@ -98,6 +114,8 @@
     <script>
         let map;
         let markers = {};
+        let autoUpdateInterval = null;
+        let isAutoUpdating = false;
         
         function initMap() {
             map = L.map('map').setView([0, 0], 13);
@@ -139,6 +157,43 @@
             }
         }
         
+        function toggleAutoUpdate() {
+            const name = document.getElementById('nameInput').value;
+            if (!name) {
+                alert('Please enter your name first');
+                return;
+            }
+            
+            const btn = document.getElementById('autoUpdateBtn');
+            
+            if (isAutoUpdating) {
+                clearInterval(autoUpdateInterval);
+                isAutoUpdating = false;
+                btn.textContent = 'Start Auto Update';
+                btn.classList.remove('auto-update-active');
+            } else {
+                shareLocation();
+                autoUpdateInterval = setInterval(shareLocation, 10000);
+                isAutoUpdating = true;
+                btn.textContent = 'Stop Auto Update';
+                btn.classList.add('auto-update-active');
+            }
+        }
+        
+        function deleteLocation(name) {
+            if (confirm(`Delete ${name}'s location?`)) {
+                fetch('/delete_location', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({name: name})
+                })
+                .then(response => response.json())
+                .then(data => {
+                    loadFriends();
+                });
+            }
+        }
+        
         function loadFriends() {
             fetch('/get_locations')
             .then(response => response.json())
@@ -155,7 +210,10 @@
                 
                 const friendsList = document.getElementById('friendsList');
                 friendsList.innerHTML = locations.map(loc => 
-                    `<div class="friend-item">${loc.name}</div>`
+                    `<div class="friend-item">
+                        <span>${loc.name}</span>
+                        <button class="delete-btn" onclick="deleteLocation('${loc.name}')">Delete</button>
+                    </div>`
                 ).join('');
             });
         }
@@ -163,7 +221,7 @@
         window.onload = function() {
             initMap();
             loadFriends();
-            setInterval(loadFriends, 30000);
+            setInterval(loadFriends, 15000);
         };
     </script>
 </body>
