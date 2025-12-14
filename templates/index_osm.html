@@ -3,7 +3,8 @@
 <head>
     <title>Friend Location Tracker</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-    <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyAWMxSjDddfDyzR6igKRf5E7EAD4o4zPPI"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <style>
         * { box-sizing: border-box; }
         body { 
@@ -99,23 +100,12 @@
         let markers = {};
         
         function initMap() {
-            map = new google.maps.Map(document.getElementById('map'), {
-                zoom: 13,
-                center: {lat: 0, lng: 0},
-                gestureHandling: 'greedy',
-                zoomControl: true,
-                mapTypeControl: false,
-                streetViewControl: false,
-                fullscreenControl: false
-            });
+            map = L.map('map').setView([0, 0], 13);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
             
             if (navigator.geolocation) {
                 navigator.geolocation.getCurrentPosition(function(position) {
-                    const pos = {
-                        lat: position.coords.latitude,
-                        lng: position.coords.longitude
-                    };
-                    map.setCenter(pos);
+                    map.setView([position.coords.latitude, position.coords.longitude], 13);
                 });
             }
         }
@@ -145,15 +135,7 @@
                         alert('Location shared!');
                         loadFriends();
                     });
-                }, function(error) {
-                    alert('Location access denied. Please enable location services.');
-                }, {
-                    enableHighAccuracy: true,
-                    timeout: 10000,
-                    maximumAge: 60000
                 });
-            } else {
-                alert('Geolocation is not supported by this browser.');
             }
         }
         
@@ -161,30 +143,16 @@
             fetch('/get_locations')
             .then(response => response.json())
             .then(locations => {
-                // Clear existing markers
-                Object.values(markers).forEach(marker => marker.setMap(null));
+                Object.values(markers).forEach(marker => map.removeLayer(marker));
                 markers = {};
                 
-                // Add new markers
                 locations.forEach(location => {
-                    const marker = new google.maps.Marker({
-                        position: {lat: location.lat, lng: location.lng},
-                        map: map,
-                        title: location.name
-                    });
-                    
-                    const infoWindow = new google.maps.InfoWindow({
-                        content: `<h4>${location.name}</h4>`
-                    });
-                    
-                    marker.addListener('click', () => {
-                        infoWindow.open(map, marker);
-                    });
-                    
+                    const marker = L.marker([location.lat, location.lng])
+                        .addTo(map)
+                        .bindPopup(location.name);
                     markers[location.name] = marker;
                 });
                 
-                // Update friends list
                 const friendsList = document.getElementById('friendsList');
                 friendsList.innerHTML = locations.map(loc => 
                     `<div class="friend-item">${loc.name}</div>`
@@ -192,11 +160,10 @@
             });
         }
         
-        // Initialize map when page loads
         window.onload = function() {
             initMap();
             loadFriends();
-            setInterval(loadFriends, 30000); // Refresh every 30 seconds
+            setInterval(loadFriends, 30000);
         };
     </script>
 </body>
